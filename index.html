@@ -1,0 +1,300 @@
+<!DOCTYPE html>
+<html lang="en">
+  <head>
+    <meta charset="UTF-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+    <meta name="description" content="Track your daily expenses by category with a live balance and spending chart." />
+    <title>Expense &amp; Budget Visualizer</title>
+    <link rel="preconnect" href="https://cdn.jsdelivr.net" />
+    <link rel="stylesheet" href="css/style.css" />
+  </head>
+  <body class="theme-light">
+
+    <!-- =====================================================================
+         HEADER — live balance display
+         aria-live="polite" is needed here because the balance updates
+         dynamically and native <header> semantics do not convey live updates.
+    ====================================================================== -->
+    <header class="app-header">
+      <h1 class="app-title">Expense &amp; Budget Visualizer</h1>
+
+      <div class="header-controls">
+        <!-- Theme toggle -->
+        <button
+          id="theme-toggle"
+          type="button"
+          class="btn btn-icon"
+          aria-label="Toggle dark/light theme"
+        >
+          🌙
+        </button>
+      </div>
+
+      <!-- Balance — aria-live so screen readers announce updates -->
+      <div class="balance-container">
+        <span class="balance-label">Total Spent</span>
+        <span
+          id="balance-display"
+          class="balance-amount"
+          aria-live="polite"
+          aria-atomic="true"
+        >$0.00</span>
+      </div>
+    </header>
+
+    <!-- =====================================================================
+         MAIN CONTENT
+    ====================================================================== -->
+    <main class="app-main">
+
+      <!-- -----------------------------------------------------------------
+           ADD TRANSACTION FORM
+      ------------------------------------------------------------------ -->
+      <section class="form-section" aria-labelledby="form-heading">
+        <h2 id="form-heading" class="section-title">Add Transaction</h2>
+
+        <form id="transaction-form" class="transaction-form" novalidate>
+
+          <!-- Name field -->
+          <div class="form-group">
+            <label for="input-name" class="form-label">Item Name</label>
+            <input
+              type="text"
+              id="input-name"
+              name="name"
+              class="form-input"
+              placeholder="e.g. Lunch"
+              maxlength="100"
+              autocomplete="off"
+              required
+            />
+            <!-- Error container — referenced by showFieldError("name", …) -->
+            <span id="error-name" class="field-error" role="alert" aria-live="assertive"></span>
+          </div>
+
+          <!-- Amount field -->
+          <div class="form-group">
+            <label for="input-amount" class="form-label">Amount ($)</label>
+            <input
+              type="number"
+              id="input-amount"
+              name="amount"
+              class="form-input"
+              placeholder="0.00"
+              min="0.01"
+              max="999999999.99"
+              step="0.01"
+              required
+            />
+            <span id="error-amount" class="field-error" role="alert" aria-live="assertive"></span>
+          </div>
+
+          <!-- Category field -->
+          <div class="form-group">
+            <label for="input-category" class="form-label">Category</label>
+            <select
+              id="input-category"
+              name="category"
+              class="form-select"
+              required
+            >
+              <option value="">-- Select category --</option>
+              <option value="Food">Food</option>
+              <option value="Transport">Transport</option>
+              <option value="Fun">Fun</option>
+            </select>
+            <span id="error-category" class="field-error" role="alert" aria-live="assertive"></span>
+          </div>
+
+          <button type="submit" class="btn btn-primary" id="btn-add-transaction">
+            Add Transaction
+          </button>
+
+        </form>
+      </section>
+
+      <!-- -----------------------------------------------------------------
+           VIEW-SWITCH TABS (List / Monthly Summary)
+           <nav> with role="tablist" pattern; tabs control panel visibility.
+      ------------------------------------------------------------------ -->
+      <nav class="view-tabs" aria-label="View switcher">
+        <button
+          id="tab-list"
+          type="button"
+          class="tab-btn tab-btn--active"
+          role="tab"
+          aria-selected="true"
+          aria-controls="panel-list"
+        >
+          Transaction List
+        </button>
+        <button
+          id="tab-monthly"
+          type="button"
+          class="tab-btn"
+          role="tab"
+          aria-selected="false"
+          aria-controls="panel-monthly"
+        >
+          Monthly Summary
+        </button>
+      </nav>
+
+      <!-- -----------------------------------------------------------------
+           TRANSACTION LIST PANEL
+      ------------------------------------------------------------------ -->
+      <section
+        id="panel-list"
+        class="panel panel--active"
+        role="tabpanel"
+        aria-labelledby="tab-list"
+      >
+        <!-- Sort control -->
+        <div class="list-controls">
+          <label for="sort-select" class="form-label">Sort by</label>
+          <select id="sort-select" class="form-select sort-select" aria-label="Sort transactions">
+            <option value="date">Date (newest first)</option>
+            <option value="amount">Amount (highest first)</option>
+            <option value="category">Category (A–Z)</option>
+          </select>
+        </div>
+
+        <!-- Transaction list — aria-live so additions/deletions are announced -->
+        <div
+          id="transaction-list"
+          class="transaction-list"
+          aria-live="polite"
+          aria-label="Transaction list"
+        >
+          <!-- Transactions are rendered here by renderTransactionList() -->
+          <p class="empty-state" id="empty-list-message">No transactions yet. Add one above!</p>
+        </div>
+      </section>
+
+      <!-- -----------------------------------------------------------------
+           MONTHLY SUMMARY PANEL
+      ------------------------------------------------------------------ -->
+      <section
+        id="panel-monthly"
+        class="panel panel--hidden"
+        role="tabpanel"
+        aria-labelledby="tab-monthly"
+        hidden
+      >
+        <h2 class="section-title">Monthly Summary</h2>
+
+        <!-- aria-live so updates after add/delete are announced -->
+        <div
+          id="monthly-summary-container"
+          aria-live="polite"
+          aria-label="Monthly spending summary"
+        >
+          <!-- Rendered by renderMonthlySummary() -->
+          <p class="empty-state" id="empty-monthly-message">No spending this month.</p>
+
+          <table id="monthly-summary-table" class="summary-table" hidden>
+            <caption class="summary-caption">Spending by category — current month</caption>
+            <thead>
+              <tr>
+                <th scope="col">Category</th>
+                <th scope="col">Total</th>
+              </tr>
+            </thead>
+            <tbody id="monthly-summary-body">
+              <!-- Rows injected by renderMonthlySummary() -->
+            </tbody>
+            <tfoot>
+              <tr class="summary-total-row">
+                <th scope="row">Grand Total</th>
+                <td id="monthly-grand-total">$0.00</td>
+              </tr>
+            </tfoot>
+          </table>
+        </div>
+      </section>
+
+      <!-- -----------------------------------------------------------------
+           SPENDING PIE CHART
+      ------------------------------------------------------------------ -->
+      <section class="chart-section" aria-labelledby="chart-heading">
+        <h2 id="chart-heading" class="section-title">Spending by Category</h2>
+
+        <!-- Fallback / no-data message — shown when chart cannot render -->
+        <p
+          id="chart-fallback"
+          class="chart-fallback"
+          aria-live="polite"
+          hidden
+        >
+          No spending data
+        </p>
+
+        <div class="chart-wrapper">
+          <canvas
+            id="spending-chart"
+            role="img"
+            aria-label="Pie chart showing spending by category"
+          ></canvas>
+        </div>
+      </section>
+
+    </main>
+
+    <!-- =====================================================================
+         STORAGE UNAVAILABLE NOTIFICATION
+         Shown once per session if localStorage is blocked.
+    ====================================================================== -->
+    <div
+      id="storage-notification"
+      class="notification notification--warning"
+      role="status"
+      aria-live="polite"
+      hidden
+    >
+      <span class="notification-message">
+        Storage unavailable — data won't be saved across sessions.
+      </span>
+      <button
+        type="button"
+        class="btn btn-icon notification-dismiss"
+        aria-label="Dismiss notification"
+      >
+        ✕
+      </button>
+    </div>
+
+    <!-- =====================================================================
+         SAVE FAILURE NOTIFICATION
+         Shown briefly when a localStorage write fails after add/delete.
+    ====================================================================== -->
+    <div
+      id="save-error-notification"
+      class="notification notification--error"
+      role="status"
+      aria-live="polite"
+      hidden
+    >
+      <span class="notification-message">
+        Changes could not be saved to storage.
+      </span>
+      <button
+        type="button"
+        class="btn btn-icon notification-dismiss"
+        aria-label="Dismiss notification"
+      >
+        ✕
+      </button>
+    </div>
+
+    <!-- =====================================================================
+         SCRIPTS
+         Chart.js loaded first so it is available when app.js initialises.
+    ====================================================================== -->
+    <script
+      src="https://cdn.jsdelivr.net/npm/chart.js@4/dist/chart.umd.min.js"
+      crossorigin="anonymous"
+    ></script>
+    <script src="js/app.js"></script>
+
+  </body>
+</html>
